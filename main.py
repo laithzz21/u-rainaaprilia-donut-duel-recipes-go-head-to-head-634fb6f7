@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Donut Duel: validate and write a beginner glazed donut recipe."""
+"""Beginner glazed donuts: validate the recipe entry and write entry.txt."""
 
 import os
 import sys
@@ -17,39 +17,50 @@ Tips: milk at 38C (100F); hotter kills yeast. Keep oil near 175C (350F): cooler 
 
 MIN_CHARS = 1
 MAX_CHARS = 1000
-AIM_MIN = 850
-AIM_MAX = 980
 
 
 def validate(text):
-    """Check the recipe against the gate and brief requirements."""
-    if not text or text != text.strip():
-        raise ValueError("entry is empty or has outer whitespace")
-    total = len(text) + 1  # include trailing newline
+    """Check the recipe against the 1-1000 character gate and brief."""
+    if not text.strip():
+        raise ValueError("entry is empty")
+    if text != text.strip():
+        raise ValueError("entry has leading or trailing whitespace")
+    if "\r" in text:
+        raise ValueError("entry must use plain LF line endings")
+    total = len(text) + 1  # the trailing newline written to entry.txt
     if not MIN_CHARS <= total <= MAX_CHARS:
-        raise ValueError(f"entry is {total} chars, outside 1-1000 gate")
-    if not AIM_MIN <= total <= AIM_MAX:
-        raise ValueError(f"entry is {total} chars, outside 850-980 aim")
-    for required in ("250g", "yeast", "Glaze:", "175C", "knead", "rise", "Fry"):
+        raise ValueError(f"entry is {total} chars, outside the 1-1000 gate")
+    for required in ("Donuts", "Dough:", "Glaze:", "Tips:"):
         if required not in text:
             raise ValueError(f"entry is missing required element: {required}")
-    # A cookable recipe needs every numbered step and clean lines.
-    for step in ("1.", "2.", "3.", "4.", "5."):
-        if f"\n{step} " not in text:
-            raise ValueError(f"entry is missing step {step}")
-    if any(line != line.rstrip() or not line for line in text.split("\n")):
-        raise ValueError("entry has a blank line or trailing whitespace")
-    if "\r" in text or "\t" in text:
-        raise ValueError("entry must use plain newlines and spaces")
-    # Times and temperatures are what make this followable for a beginner.
-    for marker in ("6-8 min", "1 hour", "20 min", "60-75 sec", "38C", "350F"):
+    # A cookable recipe needs quantified ingredients, not just headings.
+    for amount in ("250g", "120ml", "100g", "1 tsp", "2 tbsp"):
+        if amount not in text:
+            raise ValueError(f"entry is missing ingredient amount: {amount}")
+    # All five numbered steps must be present, in order, at line starts.
+    lines = text.split("\n")
+    step_lines = [line for line in lines if line[:2] in
+                  ("1.", "2.", "3.", "4.", "5.")]
+    if [line[0] for line in step_lines] != ["1", "2", "3", "4", "5"]:
+        raise ValueError("entry must contain steps 1-5 in order")
+    # Beginner-followable means explicit times and temperatures.
+    for marker in ("6-8 min", "1 hour", "20 min", "60-75 sec",
+                   "175C", "38C", "350F"):
         if marker not in text:
             raise ValueError(f"entry is missing time/temperature: {marker}")
+    # Clean plain text: ASCII only (chars == bytes), no blank or
+    # space-padded lines, no tabs or double spaces.
+    if not text.isascii():
+        raise ValueError("entry must be plain ASCII")
+    if "\t" in text or "  " in text:
+        raise ValueError("entry must not contain tabs or double spaces")
+    if any(not line or line != line.strip() for line in lines):
+        raise ValueError("entry has a blank or space-padded line")
     return text + "\n"
 
 
 def output_path():
-    """Return entry.txt path, honouring MAKEFUN_OUTPUT_DIR."""
+    """Return where entry.txt goes, honouring MAKEFUN_OUTPUT_DIR."""
     directory = os.environ.get("MAKEFUN_OUTPUT_DIR")
     if directory:
         return Path(directory) / "entry.txt"
@@ -57,7 +68,7 @@ def output_path():
 
 
 def write_entry(data):
-    """Write entry.txt, falling back to cwd on OSError, then verify."""
+    """Write entry.txt with read-back verification and a cwd fallback."""
     path = output_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +77,7 @@ def write_entry(data):
         path = Path.cwd() / "entry.txt"
         path.write_bytes(data)
     if path.read_bytes() != data:
-        raise RuntimeError("read-back verification failed")
+        raise RuntimeError("read-back verification failed for entry.txt")
     return path
 
 
